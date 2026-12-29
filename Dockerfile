@@ -57,6 +57,7 @@ RUN apt-get install -y --no-install-recommends \
       fonts-dejavu \
       openbox \
       tigervnc-standalone-server \
+      tigervnc-tools \
       novnc \
       websockify \
       python3-numpy \
@@ -82,4 +83,4 @@ WORKDIR /home/container
 
 EXPOSE 6080
 
-ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/entrypoint.sh"]
+ENTRYPOINT ["/usr/bin/tini", "-s", "-g", "--", "/entrypoint.sh"]

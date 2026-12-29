@@ -113,7 +113,20 @@ apply_vnc_password() {
     echo "LOI: Mat khau VNC phai co it nhat 8 ky tu!"
     return 1
   fi
-  printf '%s\n' "$pw" | vncpasswd -f > "$VNC_PASS_FILE"
+  local passwd_cmd=""
+  if command -v tigervncpasswd >/dev/null 2>&1; then
+    passwd_cmd="tigervncpasswd"
+  elif command -v vncpasswd >/dev/null 2>&1; then
+    passwd_cmd="vncpasswd"
+  else
+    echo "LOI: Khong tim thay lenh tigervncpasswd hoac vncpasswd trong Docker Image!"
+    return 1
+  fi
+  if ! printf '%s\n' "$pw" | "$passwd_cmd" -f > "$VNC_PASS_FILE" || [ ! -s "$VNC_PASS_FILE" ]; then
+    rm -f "$VNC_PASS_FILE"
+    echo "LOI: Khong tao duoc file mat khau VNC hop le!"
+    return 1
+  fi
   chmod 600 "$VNC_PASS_FILE"
   return 0
 }
