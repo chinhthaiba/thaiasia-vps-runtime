@@ -9,10 +9,11 @@ export TZ="${TZ:-Europe/Berlin}"
 export DISPLAY=:99
 
 RESOLUTION="${RESOLUTION:-1280x720}"
-PUBLIC_PORT="${SERVER_PORT:-26039}"
+PUBLIC_PORT="${PORT:-${SERVER_PORT:-6080}}"
 VNC_PORT=5901
 AUTO_START_APP="${AUTO_START_APP:-1}"
-PUBLIC_HOST="${PUBLIC_HOST:-nl-ams06.altare.global}"
+PUBLIC_HOST="${PUBLIC_HOST:-vps.local}"
+NOVNC_SSL_ONLY="${NOVNC_SSL_ONLY:-1}"
 
 PORTABLE_DIR="$HOME/ThaiAsiaApp-Portable"
 APP_DIR="$PORTABLE_DIR/ThaiAsiaApp-linux-x64"
@@ -201,10 +202,12 @@ start_openbox() {
 }
 
 start_websockify() {
+  local ws_args=(--web=/usr/share/novnc --cert="$NOVNC_CERT")
+  if [ "$NOVNC_SSL_ONLY" = "1" ]; then
+    ws_args+=(--ssl-only)
+  fi
   websockify \
-    --web=/usr/share/novnc \
-    --cert="$NOVNC_CERT" \
-    --ssl-only \
+    "${ws_args[@]}" \
     "0.0.0.0:${PUBLIC_PORT}" \
     "127.0.0.1:${VNC_PORT}" \
     >/tmp/websockify.log 2>&1 &
@@ -243,9 +246,10 @@ start_openbox
 start_websockify
 
 echo "================================================================"
-echo "SAN SANG! Mo tren dien thoai hoac may tinh:"
-echo "  https://${PUBLIC_HOST}:${PUBLIC_PORT}/vnc.html?resize=scale"
-echo "(Lan dau se hoi chung chi tu ky -> bam Nang cao / Tiep tuc)"
+echo "SAN SANG! noVNC dang chay tren cong ${PUBLIC_PORT} (SSL_ONLY=${NOVNC_SSL_ONLY})."
+echo "Mo tren dien thoai hoac may tinh theo dia chi/ten mien Altare cap:"
+echo "  https://<dia-chi-altare>:<cong>/vnc.html?resize=scale"
+echo "(Neu dung chung chi tu ky -> lan dau bam Nang cao / Tiep tuc)"
 echo "Nhap mat khau VNC ban da dat de xem va dieu khien."
 echo "De tat tam app: ~/Tat-App.sh | De bat lai: ~/Mo-App.sh"
 echo "================================================================"

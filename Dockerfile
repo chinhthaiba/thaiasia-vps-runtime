@@ -80,4 +80,6 @@ ENV USER=container \
 
 WORKDIR /home/container
 
+EXPOSE 6080
+
 ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/entrypoint.sh"]
