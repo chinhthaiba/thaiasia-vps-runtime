@@ -3,14 +3,23 @@
 
   var STORAGE_KEY = 'thaiasia_vnc_pw';
   var pw = '';
+  var fromSession = false;
+
   try {
     pw = sessionStorage.getItem(STORAGE_KEY) || '';
-  } catch (_) {
-    return;
+    if (pw) fromSession = true;
+  } catch (_) {}
+
+  if (!pw) {
+    try {
+      pw = localStorage.getItem(STORAGE_KEY) || '';
+    } catch (_) {}
   }
+
   if (!pw) return;
 
-  var done = false;
+  var attempted = false;
+  var attemptedAt = 0;
   var observer = null;
   var timer = null;
   var deadline = Date.now() + 15000;
@@ -26,39 +35,61 @@
     }
   }
 
-  function tryFill() {
-    if (done) return;
+  function clearSavedPassword() {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    try { sessionStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    pw = '';
+  }
+
+  function hasAuthFailure() {
+    var statusEl = document.getElementById('noVNC_status');
+    var statusText = statusEl ? String(statusEl.textContent || '') : '';
+    return /authentication failed|authentifizierung fehlgeschlagen|\bfailed\b/i.test(statusText);
+  }
+
+  function tick() {
     if (Date.now() > deadline) {
-      done = true;
-      try { sessionStorage.removeItem(STORAGE_KEY); } catch (_) {}
       cleanup();
       return;
     }
 
     var dlg = document.getElementById('noVNC_credentials_dlg');
-    if (!dlg || !dlg.classList.contains('noVNC_open')) return;
+    var dlgOpen = Boolean(dlg && dlg.classList.contains('noVNC_open'));
 
-    var pwInput = document.getElementById('noVNC_password_input');
-    var submitBtn = document.getElementById('noVNC_credentials_button');
-    if (!pwInput || !submitBtn) return;
+    if (!attempted) {
+      if (!dlgOpen) return;
+      var pwInput = document.getElementById('noVNC_password_input');
+      var submitBtn = document.getElementById('noVNC_credentials_button');
+      if (!pwInput || !submitBtn) return;
 
-    done = true;
-    try { sessionStorage.removeItem(STORAGE_KEY); } catch (_) {}
-    cleanup();
+      attempted = true;
+      attemptedAt = Date.now();
 
-    pwInput.value = pw;
-    pwInput.dispatchEvent(new Event('input', { bubbles: true }));
-    pwInput.dispatchEvent(new Event('change', { bubbles: true }));
-    pw = '';
-    submitBtn.click();
+      if (fromSession) {
+        try { sessionStorage.removeItem(STORAGE_KEY); } catch (_) {}
+      }
+
+      pwInput.value = pw;
+      pwInput.dispatchEvent(new Event('input', { bubbles: true }));
+      pwInput.dispatchEvent(new Event('change', { bubbles: true }));
+      submitBtn.click();
+      return;
+    }
+
+    // After submitting once, wait briefly before checking if auth failed.
+    if (Date.now() - attemptedAt < 800) return;
+
+    if (dlgOpen || hasAuthFailure()) {
+      clearSavedPassword();
+      cleanup();
+    }
   }
 
   function start() {
-    tryFill();
-    if (done) return;
+    tick();
 
     if (typeof MutationObserver === 'function' && document.documentElement) {
-      observer = new MutationObserver(tryFill);
+      observer = new MutationObserver(tick);
       observer.observe(document.documentElement, {
         childList: true,
         subtree: true,
@@ -66,7 +97,7 @@
         attributeFilter: ['class']
       });
     }
-    timer = setInterval(tryFill, 200);
+    timer = setInterval(tick, 200);
   }
 
   if (document.readyState === 'loading') {

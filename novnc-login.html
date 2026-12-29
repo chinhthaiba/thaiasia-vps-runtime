@@ -48,7 +48,7 @@
       letter-spacing: -0.01em;
     }
     p.sub {
-      margin: 0 0 22px;
+      margin: 0 0 20px;
       color: var(--muted);
       font-size: 14px;
       line-height: 1.4;
@@ -65,7 +65,7 @@
       width: 100%;
       height: 46px;
       padding: 0 14px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       border: 1px solid var(--border);
       border-radius: 10px;
       background: #0f172a;
@@ -80,6 +80,23 @@
     input[type="password"]:focus {
       border-color: var(--accent);
       box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.25);
+    }
+    .remember-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin: 2px 0 18px;
+      font-size: 13px;
+      color: #cbd5e1;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .remember-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex: 0 0 auto;
     }
     button[type="submit"] {
       width: 100%;
@@ -104,38 +121,70 @@
       text-align: center;
       line-height: 1.45;
     }
-    .err {
+    .msg {
       display: none;
       margin: 0 0 14px;
       padding: 10px 12px;
       border-radius: 8px;
+      font-size: 13px;
+    }
+    .msg.show { display: block; }
+    .msg.err {
       background: rgba(239, 68, 68, 0.15);
       border: 1px solid rgba(239, 68, 68, 0.4);
       color: #fca5a5;
-      font-size: 13px;
     }
-    .err.show { display: block; }
+    .msg.info {
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      color: #86efac;
+    }
   </style>
 </head>
 <body>
   <main class="card">
     <h1>ThaiAsia VPS</h1>
-    <p class="sub">Đăng nhập để mở màn hình điều khiển từ xa. Chrome / Face ID có thể lưu mật khẩu cho các lần sau.</p>
-    <div id="errBox" class="err" role="alert">Vui lòng nhập mật khẩu VNC.</div>
+    <p class="sub">Đăng nhập để mở màn hình điều khiển từ xa.</p>
+    <div id="infoBox" class="msg info" role="status"></div>
+    <div id="errBox" class="msg err" role="alert">Vui lòng nhập mật khẩu VNC.</div>
     <form id="loginForm" autocomplete="on" method="post" action="vnc.html?resize=scale&amp;autoconnect=1">
       <label for="username">Tài khoản</label>
       <input id="username" name="username" type="text" value="thaiasia" autocomplete="username" readonly>
       <label for="password">Mật khẩu VNC</label>
       <input id="password" name="password" type="password" autocomplete="current-password" required autofocus placeholder="Nhập mật khẩu VNC...">
+      <label class="remember-row" for="remember">
+        <input id="remember" type="checkbox" checked>
+        <span>Ghi nhớ trên máy này (tự vào khi mở lại / F5)</span>
+      </label>
       <button type="submit">Kết nối màn hình</button>
     </form>
-    <p class="note">Mật khẩu không xuất hiện trên đường link và tự xóa khỏi bộ nhớ tạm ngay sau khi kết nối.</p>
+    <p class="note">Mật khẩu chỉ lưu cục bộ trên trình duyệt này và không nằm trên đường link. Để xóa ghi nhớ, mở <strong>?logout=1</strong>.</p>
   </main>
   <script>
     (function () {
+      var STORAGE_KEY = 'thaiasia_vnc_pw';
+      var TARGET_URL = 'vnc.html?resize=scale&autoconnect=1';
+      var params = new URLSearchParams(window.location.search || '');
       var form = document.getElementById('loginForm');
       var pwInput = document.getElementById('password');
+      var rememberInput = document.getElementById('remember');
       var errBox = document.getElementById('errBox');
+      var infoBox = document.getElementById('infoBox');
+
+      if (params.get('logout') === '1') {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        try { sessionStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        infoBox.textContent = 'Đã xóa ghi nhớ trên máy này.';
+        infoBox.classList.add('show');
+      } else if (params.get('manual') !== '1') {
+        var saved = '';
+        try { saved = localStorage.getItem(STORAGE_KEY) || ''; } catch (_) {}
+        if (saved) {
+          window.location.replace(TARGET_URL);
+          return;
+        }
+      }
+
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         var pw = pwInput.value;
@@ -145,10 +194,14 @@
           return;
         }
         errBox.classList.remove('show');
-        try {
-          sessionStorage.setItem('thaiasia_vnc_pw', pw);
-        } catch (_) {}
-        window.location.assign('vnc.html?resize=scale&autoconnect=1');
+        if (rememberInput.checked) {
+          try { localStorage.setItem('thaiasia_vnc_pw', pw); } catch (_) {}
+          try { sessionStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        } else {
+          try { sessionStorage.setItem('thaiasia_vnc_pw', pw); } catch (_) {}
+          try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        }
+        window.location.assign(TARGET_URL);
       });
     })();
   </script>
