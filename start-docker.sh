@@ -14,6 +14,10 @@ VNC_PORT=5901
 AUTO_START_APP="${AUTO_START_APP:-1}"
 PUBLIC_HOST="${PUBLIC_HOST:-vps.local}"
 NOVNC_SSL_ONLY="${NOVNC_SSL_ONLY:-1}"
+AUTO_START_MAP_WATCHER="${AUTO_START_MAP_WATCHER:-1}"
+MAP_WATCHER_SCRIPT="$HOME/map-watcher.js"
+MAP_WATCHER_STOP_FLAG="$HOME/map-watcher.stop"
+MAP_WATCHER_LOG="$HOME/map-watcher.log"
 
 PORTABLE_DIR="$HOME/ThaiAsiaApp-Portable"
 APP_DIR="$PORTABLE_DIR/ThaiAsiaApp-linux-x64"
@@ -42,6 +46,8 @@ OPENBOX_PID=""
 PCMANFM_PID=""
 WEBSOCKIFY_PID=""
 DBUS_PID=""
+MAP_WATCHER_PID=""
+MAP_WATCHER_NEXT_START_AT=0
 SHUTTING_DOWN=0
 
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$VNC_DIR"
@@ -304,6 +310,16 @@ start_websockify() {
   WEBSOCKIFY_PID=$!
 }
 
+start_map_watcher() {
+  [ "$AUTO_START_MAP_WATCHER" = "1" ] || return 0
+  [ -f "$MAP_WATCHER_SCRIPT" ] || return 0
+  [ ! -f "$MAP_WATCHER_STOP_FLAG" ] || return 0
+  MAP_WATCHER_LOG="$MAP_WATCHER_LOG" node "$MAP_WATCHER_SCRIPT" >> "$MAP_WATCHER_LOG" 2>&1 &
+  MAP_WATCHER_PID=$!
+  MAP_WATCHER_NEXT_START_AT=$(( $(date +%s) + 15 ))
+  echo "[ThaiAsia Docker] Da bat map-watcher (PID=${MAP_WATCHER_PID})."
+}
+
 shutdown_handler() {
   if [ "$SHUTTING_DOWN" -eq 1 ]; then
     return
@@ -319,7 +335,7 @@ shutdown_handler() {
     done
     pkill -9 -f "$APP_BIN" 2>/dev/null || true
   fi
-  for pid in "$WEBSOCKIFY_PID" "$PCMANFM_PID" "$OPENBOX_PID" "$XVNC_PID" "$DBUS_PID"; do
+  for pid in "$MAP_WATCHER_PID" "$WEBSOCKIFY_PID" "$PCMANFM_PID" "$OPENBOX_PID" "$XVNC_PID" "$DBUS_PID"; do
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
       kill -TERM "$pid" 2>/dev/null || true
     fi
@@ -336,6 +352,7 @@ start_openbox
 sleep 1
 start_desktop
 start_websockify
+start_map_watcher
 
 echo "================================================================"
 echo "SAN SANG! noVNC dang chay tren cong ${PUBLIC_PORT} (SSL_ONLY=${NOVNC_SSL_ONLY})."
@@ -368,6 +385,21 @@ while [ "$SHUTTING_DOWN" -eq 0 ]; do
   if [ -z "$WEBSOCKIFY_PID" ] || ! kill -0 "$WEBSOCKIFY_PID" 2>/dev/null; then
     echo "[ThaiAsia Docker] Websockify ngung, dang khoi dong lai..."
     start_websockify
+  fi
+
+  if [ "$AUTO_START_MAP_WATCHER" = "1" ] && [ -f "$MAP_WATCHER_SCRIPT" ]; then
+    if [ -f "$MAP_WATCHER_STOP_FLAG" ]; then
+      if [ -n "$MAP_WATCHER_PID" ] && kill -0 "$MAP_WATCHER_PID" 2>/dev/null; then
+        kill -TERM "$MAP_WATCHER_PID" 2>/dev/null || true
+        MAP_WATCHER_PID=""
+      fi
+    elif [ -z "$MAP_WATCHER_PID" ] || ! kill -0 "$MAP_WATCHER_PID" 2>/dev/null; then
+      NOW_TS=$(date +%s)
+      if [ "$NOW_TS" -ge "$MAP_WATCHER_NEXT_START_AT" ]; then
+        echo "[ThaiAsia Docker] map-watcher chua chay hoac vua dung, dang khoi dong lai..."
+        start_map_watcher
+      fi
+    fi
   fi
 
   if [ "$AUTO_START_APP" = "1" ] && [ -x "$APP_BIN" ]; then
