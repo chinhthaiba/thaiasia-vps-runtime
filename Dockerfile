@@ -56,6 +56,8 @@ RUN apt-get install -y --no-install-recommends \
       fonts-noto-color-emoji \
       fonts-dejavu \
       openbox \
+      pcmanfm \
+      adwaita-icon-theme \
       tigervnc-standalone-server \
       tigervnc-tools \
       novnc \
@@ -68,9 +70,13 @@ RUN useradd -m -d /home/container -s /bin/bash container
 
 COPY entrypoint.sh /entrypoint.sh
 COPY start-docker.sh /usr/local/bin/start-docker.sh
+COPY novnc-login.html /usr/share/novnc/index.html
+COPY novnc-autofill.js /usr/share/novnc/novnc-autofill.js
 
 RUN sed -i 's/\r$//' /entrypoint.sh /usr/local/bin/start-docker.sh \
-    && chmod 755 /entrypoint.sh /usr/local/bin/start-docker.sh
+    && chmod 755 /entrypoint.sh /usr/local/bin/start-docker.sh \
+    && chmod 644 /usr/share/novnc/index.html /usr/share/novnc/novnc-autofill.js \
+    && (grep -q 'novnc-autofill\.js' /usr/share/novnc/vnc.html || sed -i 's|</body>|<script src="novnc-autofill.js"></script>\n</body>|' /usr/share/novnc/vnc.html)
 
 USER container
 ENV USER=container \

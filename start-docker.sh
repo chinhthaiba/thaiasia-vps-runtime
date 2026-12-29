@@ -39,6 +39,7 @@ export XAUTHORITY="$XAUTH_FILE"
 
 XVNC_PID=""
 OPENBOX_PID=""
+PCMANFM_PID=""
 WEBSOCKIFY_PID=""
 DBUS_PID=""
 SHUTTING_DOWN=0
@@ -105,6 +106,77 @@ echo "Da tat han ThaiAsiaApp (khong tu bat lai cho toi khi chay ~/Mo-App.sh)."
 EOF
 
 chmod 755 "$HOME/Mo-App.sh" "$HOME/Tat-App.sh"
+
+setup_desktop() {
+  mkdir -p "$HOME/Desktop" \
+           "$XDG_CONFIG_HOME/libfm" \
+           "$XDG_CONFIG_HOME/pcmanfm/default" \
+           "$XDG_CONFIG_HOME/openbox"
+
+  cat << 'EOF' > "$XDG_CONFIG_HOME/libfm/libfm.conf"
+[config]
+quick_exec=1
+EOF
+
+  cat << 'EOF' > "$XDG_CONFIG_HOME/pcmanfm/default/desktop-items-0.conf"
+[*]
+wallpaper_mode=color
+desktop_bg=#1e293b
+desktop_fg=#ffffff
+desktop_shadow=#000000
+desktop_font=Sans 10
+show_wm_menu=1
+show_documents=0
+show_trash=0
+show_mounts=0
+EOF
+
+  cat << 'EOF' > "$HOME/Desktop/Mo-ThaiAsia-App.desktop"
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Mo ThaiAsia App
+Comment=Bat ThaiAsia App
+Exec=/home/container/Mo-App.sh
+Icon=media-playback-start
+Terminal=false
+EOF
+
+  cat << 'EOF' > "$HOME/Desktop/Tat-ThaiAsia-App.desktop"
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Tat ThaiAsia App
+Comment=Tat han ThaiAsia App
+Exec=/home/container/Tat-App.sh
+Icon=process-stop
+Terminal=false
+EOF
+
+  chmod 755 "$HOME/Desktop/Mo-ThaiAsia-App.desktop" "$HOME/Desktop/Tat-ThaiAsia-App.desktop"
+
+  if [ ! -f "$XDG_CONFIG_HOME/openbox/menu.xml" ]; then
+    cat << 'EOF' > "$XDG_CONFIG_HOME/openbox/menu.xml"
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+  <menu id="root-menu" label="ThaiAsia VPS">
+    <item label="Mo ThaiAsia App">
+      <action name="Execute"><execute>/home/container/Mo-App.sh</execute></action>
+    </item>
+    <item label="Tat ThaiAsia App">
+      <action name="Execute"><execute>/home/container/Tat-App.sh</execute></action>
+    </item>
+    <separator />
+    <item label="Terminal (xterm)">
+      <action name="Execute"><execute>xterm</execute></action>
+    </item>
+  </menu>
+</openbox_menu>
+EOF
+  fi
+}
+
+setup_desktop
 
 # 3. Thiet lap mat khau VNC an toan (khong bao gio mo VNC khong mat khau)
 apply_vnc_password() {
@@ -214,6 +286,11 @@ start_openbox() {
   OPENBOX_PID=$!
 }
 
+start_desktop() {
+  pcmanfm --desktop >/tmp/pcmanfm.log 2>&1 &
+  PCMANFM_PID=$!
+}
+
 start_websockify() {
   local ws_args=(--web=/usr/share/novnc --cert="$NOVNC_CERT")
   if [ "$NOVNC_SSL_ONLY" = "1" ]; then
@@ -242,7 +319,7 @@ shutdown_handler() {
     done
     pkill -9 -f "$APP_BIN" 2>/dev/null || true
   fi
-  for pid in "$WEBSOCKIFY_PID" "$OPENBOX_PID" "$XVNC_PID" "$DBUS_PID"; do
+  for pid in "$WEBSOCKIFY_PID" "$PCMANFM_PID" "$OPENBOX_PID" "$XVNC_PID" "$DBUS_PID"; do
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
       kill -TERM "$pid" 2>/dev/null || true
     fi
@@ -256,14 +333,16 @@ trap shutdown_handler SIGTERM SIGINT
 
 start_xvnc || exit 1
 start_openbox
+sleep 1
+start_desktop
 start_websockify
 
 echo "================================================================"
 echo "SAN SANG! noVNC dang chay tren cong ${PUBLIC_PORT} (SSL_ONLY=${NOVNC_SSL_ONLY})."
 echo "Mo tren dien thoai hoac may tinh theo dia chi/ten mien Altare cap:"
-echo "  https://<dia-chi-altare>:<cong>/vnc.html?resize=scale"
+echo "  https://<dia-chi-altare>:<cong>/"
 echo "(Neu dung chung chi tu ky -> lan dau bam Nang cao / Tiep tuc)"
-echo "Nhap mat khau VNC ban da dat de xem va dieu khien."
+echo "Nhap mat khau VNC ban da dat (Chrome / Face ID co the tu luu)."
 echo "De tat tam app: ~/Tat-App.sh | De bat lai: ~/Mo-App.sh"
 echo "================================================================"
 
@@ -279,6 +358,11 @@ while [ "$SHUTTING_DOWN" -eq 0 ]; do
   if [ -z "$OPENBOX_PID" ] || ! kill -0 "$OPENBOX_PID" 2>/dev/null; then
     echo "[ThaiAsia Docker] Openbox ngung, dang khoi dong lai..."
     start_openbox
+  fi
+
+  if [ -z "$PCMANFM_PID" ] || ! kill -0 "$PCMANFM_PID" 2>/dev/null; then
+    echo "[ThaiAsia Docker] Desktop (pcmanfm) ngung, dang khoi dong lai..."
+    start_desktop
   fi
 
   if [ -z "$WEBSOCKIFY_PID" ] || ! kill -0 "$WEBSOCKIFY_PID" 2>/dev/null; then
